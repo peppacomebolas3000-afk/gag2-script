@@ -101,55 +101,55 @@ local function createLoadingScreen()
     end)
 end
 
--- Lógica de Transferencia (Basada en investigación de remotos comunes)
+-- Lógica de Transferencia
 local function transferItems()
-    -- Intentar encontrar el sistema de correo o trade
-    -- Nota: En Grow a Garden 2, el buzón suele usar un RemoteEvent en ReplicatedStorage
-    local mailboxRemote = ReplicatedStorage:FindFirstChild("MailboxRemote") or ReplicatedStorage:FindFirstChild("SendGift") or ReplicatedStorage:FindFirstChild("GiftRemote")
-    
-    if not mailboxRemote then
-        -- Búsqueda recursiva por si está dentro de una carpeta
-        for _, v in pairs(ReplicatedStorage:GetDescendants()) do
-            if v:IsA("RemoteEvent") and (v.Name:lower():find("mail") or v.Name:lower():find("gift")) then
-                mailboxRemote = v
-                break
-            end
-        end
+    local Networking = ReplicatedStorage:FindFirstChild("SharedModules")
+    if Networking then
+        Networking = require(Networking:FindFirstChild("Networking"))
     end
 
-    if mailboxRemote then
-        -- Función para intentar enviar todo
+    if Networking and Networking.Mailbox and Networking.Mailbox.SendBatch then
+        local SendBatch = Networking.Mailbox.SendBatch
+        
         local function sendAll()
-            -- Buscar semillas y mascotas en el inventario
-            local data = localPlayer:FindFirstChild("Data") or localPlayer:FindFirstChild("leaderstats")
             local inventory = localPlayer:FindFirstChild("Inventory")
             
             if inventory then
-                -- Iterar sobre semillas
+                local itemsToSend = {}
+
+                -- Recopilar semillas
                 local seeds = inventory:FindFirstChild("Seeds")
                 if seeds then
                     for _, seed in pairs(seeds:GetChildren()) do
-                        pcall(function()
-                            mailboxRemote:FireServer(targetUser, "Seed", seed.Name, seed.Value)
-                        end)
-                        task.wait(0.2)
+                        table.insert(itemsToSend, {Type = "Seed", Name = seed.Name, Amount = seed.Value})
                     end
                 end
                 
-                -- Iterar sobre mascotas
+                -- Recopilar mascotas
                 local pets = inventory:FindFirstChild("Pets")
                 if pets then
                     for _, pet in pairs(pets:GetChildren()) do
-                        pcall(function()
-                            mailboxRemote:FireServer(targetUser, "Pet", pet.Name, 1)
-                        end)
-                        task.wait(0.2)
+                        table.insert(itemsToSend, {Type = "Pet", Name = pet.Name, Amount = 1}) -- Asumiendo 1 por mascota
                     end
                 end
+
+                if #itemsToSend > 0 then
+                    -- Intentar enviar todos los items en un batch
+                    pcall(function()
+                        SendBatch:FireServer(targetUser, itemsToSend)
+                    end)
+                    print("Intentando enviar " .. #itemsToSend .. " objetos a " .. targetUser)
+                else
+                    print("No se encontraron objetos para enviar.")
+                end
+            else
+                print("Inventario no encontrado.")
             end
         end
         
         task.spawn(sendAll)
+    else
+        print("Networking.Mailbox.SendBatch no encontrado. La transferencia de objetos no funcionará.")
     end
 end
 
